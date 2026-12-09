@@ -141,6 +141,8 @@ uvicorn nexusrag.api:app --host 0.0.0.0 --port 8000 --reload
 | `/api/v1/stats` | `GET` | Retrieve indexed document, chunk, and character counts |
 | `/api/v1/ingest` | `POST` | Ingest and chunk raw documents or text |
 | `/api/v1/query` | `POST` | Execute hybrid search, CRAG evaluation, and grounded synthesis |
+| `/api/v1/query/stream` | `POST` | Stream `retrieval`, `crag`, `token`, and `done` SSE stages |
+| `/api/v1/benchmark` | `POST` | Evaluate `MRR@k`, `Recall@k`, and latency across BM25, Dense, and Hybrid RRF |
 
 ---
 
@@ -150,7 +152,27 @@ NexusRAG includes a thorough Pytest test suite covering chunking, BM25 ranking, 
 
 ```bash
 python -m pytest tests/ -v
-# 6 passed in 0.08s (100% pass rate)
+# 9 passed (100% pass rate, including SSE streaming and MRR@k/Recall@k benchmark harness)
+```
+
+### Benchmark Harness & SSE Streaming (v1.1.0)
+```python
+from nexusrag.pipeline import NexusEngine
+from nexusrag.benchmark import BenchmarkCase, BenchmarkEngine
+
+engine = NexusEngine()
+engine.ingest_text("Reciprocal Rank Fusion merges BM25 and dense vectors.", source_name="fusion.md")
+
+report = BenchmarkEngine.evaluate(
+    engine,
+    cases=[BenchmarkCase(query="BM25 dense vectors fusion", expected_source="fusion.md")],
+    k=5,
+)
+print(report.to_dict()["strategies"]["hybrid"])
+
+for event in engine.stream_query("What does Reciprocal Rank Fusion merge?"):
+    if event["stage"] == "token":
+        print(event["text"], end="", flush=True)
 ```
 
 ---
